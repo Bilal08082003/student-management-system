@@ -9,8 +9,9 @@ Role-based student administration for administrators, teachers, and students. AP
 3. Run npm install and npm start from server/.
 4. Install client dependencies and run npm run dev from client/.
 
-Student self-registration is available. Staff registration requires the invitation key. Never commit environment files. Atlas cluster tier and database connection have not been verified.
+Student self-registration is available. Staff registration requires the invitation key. Never commit environment files. Atlas currently shows Cluster0 as Free (M0), MongoDB 8.0.40, GCP Mumbai. Application connectivity and database credentials have not been verified.
 
 ## Current limitations
 
 The API is the initial implementation. Automated tests, responsive client, live database verification, reports, and deployment checks are pending.
+
