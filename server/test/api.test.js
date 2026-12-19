@@ -36,3 +36,10 @@ test('staff registration requires an invitation before database access', async (
   const response = await post('/api/auth/register', { name:'Faculty User', email:'faculty@example.test', password:'a-long-test-password', role:'teacher' });
   assert.equal(response.status, 403);
 });
+test('CORS permits the local Vite origin', async () => {
+  const response = await fetch(base + '/api/health', {
+    method: 'OPTIONS',
+    headers: { Origin: 'http://localhost:5173', 'Access-Control-Request-Method': 'GET' }
+  });
+  assert.equal(response.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+});

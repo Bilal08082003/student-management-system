@@ -1,3 +1,12 @@
 ﻿# Installation
 
-Copy server/.env.example to server/.env. Configure MONGODB_URI, JWT_SECRET (32+ random characters), ADMIN_INVITATION_KEY, and CLIENT_ORIGIN. In server/, install dependencies and run npm run dev. Client setup will be added with the React application. The API exits if the database cannot be reached. No Atlas settings are changed.
+Requirements: Node.js 20+ and an existing Atlas account with access to Cluster0.
+
+1. Copy server/.env.example to server/.env.
+2. Set MONGODB_URI to the existing cluster connection string with database name student_management. URL-encode password characters. Keep this file local; it is ignored by Git.
+3. Set JWT_SECRET and ADMIN_INVITATION_KEY to separate random strings with at least 32 characters. Set NODE_ENV=development and the local client origin.
+4. From server/, run npm ci and npm start. The API listens on PORT (default 5000) and exits if MongoDB cannot be reached.
+5. From client/, run npm ci and npm run dev. The local API defaults to http://localhost:5000/api.
+6. Student sign-up is available in the app. Admins can create faculty and student accounts from their dashboard.
+
+Never place real credentials in .env.example or source control.

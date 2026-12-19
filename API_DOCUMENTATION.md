@@ -1,17 +1,20 @@
 ﻿# API Documentation
 
-Protected requests use Authorization: Bearer token.
+Protected routes require Authorization: Bearer token. JSON requests and responses are used.
 
-- GET /api/health: API and DB status.
-- POST /api/auth/register, POST /api/auth/login: student or invited staff registration and authentication.
+- GET /api/health: API and MongoDB state.
+- POST /api/auth/register, POST /api/auth/login: student registration or invitation-gated staff registration; login returns an 8-hour JWT.
 - GET /api/me: current account.
-- GET /api/students?search=&page=&limit=: admin/teacher directory.
-- POST /api/students, PATCH /api/students/:id, DELETE /api/students/:id: admin student lifecycle; deletion deactivates.
-- GET/POST /api/departments: list; admin creates.
-- GET/POST /api/courses: list; admin creates.
-- GET/POST /api/enrollments: permitted enrollment list; admin/teacher creates.
-- PATCH /api/enrollments/:id/grade: admin/teacher grade.
-- GET/POST /api/attendance: permitted list; admin/teacher records.
-- GET /api/dashboard: role-specific dashboard data.
+- GET /api/students?search=&page=&limit=: admin/teacher search and pagination.
+- POST /api/students, PATCH /api/students/:id, DELETE /api/students/:id: admin student lifecycle; delete deactivates.
+- GET /api/faculty?search=: admin faculty directory.
+- POST /api/faculty, PATCH /api/faculty/:id, DELETE /api/faculty/:id: admin faculty lifecycle; delete deactivates.
+- GET /api/departments, POST /api/departments, PATCH /api/departments/:id, DELETE /api/departments/:id: department lifecycle; delete deactivates.
+- GET /api/courses, POST /api/courses, PATCH /api/courses/:id, DELETE /api/courses/:id: course lifecycle; delete deactivates.
+- GET /api/enrollments, POST /api/enrollments: role-scoped list and admin/teacher enrollment.
+- PATCH /api/enrollments/:id/grade: record grade and mark complete.
+- PATCH /api/enrollments/:id/status: admin/teacher update enrolled/completed/withdrawn status.
+- GET /api/attendance, POST /api/attendance, PATCH /api/attendance/:id: scoped records; admin/teacher record or correct attendance.
+- GET /api/dashboard: role-specific data.
 
-Errors use JSON { error }. Statuses include 400 validation, 401 unauthenticated, 403 forbidden, 404 missing, 409 duplicate.
+Validation errors use 400, unauthenticated requests 401, insufficient roles 403, missing records 404, and duplicate resources 409. Destructive-looking lifecycle actions soft-deactivate records.

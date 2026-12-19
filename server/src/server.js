@@ -14,7 +14,11 @@ import { authenticate, allow } from './middleware/auth.js';
 export function createApp() {
 const app = express();
 app.use(helmet());
-app.use(cors({ origin: process.env.CLIENT_ORIGIN?.split(',') ?? 'http://localhost:5173' }));
+const configuredOrigins=(process.env.CLIENT_ORIGIN||process.env.CLIENT_URL||'').split(',').map(value=>value.trim()).filter(Boolean);
+const localDevOrigins=process.env.NODE_ENV==='production'?[]:['http://localhost:5173','http://127.0.0.1:5173'];
+const allowedOrigins=[...new Set([...configuredOrigins,...localDevOrigins])];
+if(!allowedOrigins.length)allowedOrigins.push('http://localhost:5173');
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json({ limit: '32kb' }));
 app.use('/api/auth', rateLimit({ windowMs: 900000, limit: 30, standardHeaders: true, legacyHeaders: false }));
 const loginSchema = z.object({ email: z.string().email().max(254), password: z.string().min(8).max(128) });
@@ -62,7 +66,7 @@ app.post('/api/students',allow('admin'),async(req,res)=>{
 app.patch('/api/students/:id',allow('admin'),async(req,res)=>{
   const fields=z.object({name:z.string().trim().min(2).max(120).optional(),department:z.string().length(24).nullable().optional(),active:z.boolean().optional()}).safeParse(req.body);
   if(!fields.success)return res.status(400).json({error:'Invalid student details'});
-  const student=await User.findOneAndUpdate({_id:req.params.id,role:'student'},fields.data,{new:true,runValidators:true}).select('name email department active');
+  const student=await User.findOneAndUpdate({_id:req.params.id,role:'student'},fields.data,{returnDocument:'after',runValidators:true}).select('name email department active');
   return student?res.json(student):res.status(404).json({error:'Student not found'});
 });
 app.delete('/api/students/:id',allow('admin'),async(req,res)=>{
@@ -70,17 +74,59 @@ app.delete('/api/students/:id',allow('admin'),async(req,res)=>{
   if(!student)return res.status(404).json({error:'Student not found'});
   res.status(204).end();
 });
-app.get('/api/departments',async(_req,res)=>res.json(await Department.find().sort({name:1})));
+app.get('/api/faculty',allow('admin'),async(req,res)=>{
+  const search=String(req.query.search||'').trim().slice(0,100);
+  const escaped=search.replace(/[.*+?^$()|[\]\\]/g,'\\$&');
+  const filter={role:'teacher',active:true,...(search?{$or:[{name:new RegExp(escaped,'i')},{email:new RegExp(escaped,'i')}] }:{})};
+  res.json(await User.find(filter).select('name email department active createdAt').populate('department','name code').sort({name:1}));
+});
+app.post('/api/faculty',allow('admin'),async(req,res)=>{
+  const parsed=accountSchema.safeParse({...req.body,role:'teacher'});
+  if(!parsed.success)return res.status(400).json({error:'Invalid faculty details',details:parsed.error.flatten()});
+  try{const {password,...fields}=parsed.data;const user=await User.create({...fields,passwordHash:await bcrypt.hash(password,12)});res.status(201).json({id:user.id,name:user.name,email:user.email,role:user.role});}
+  catch(e){if(e.code===11000)return res.status(409).json({error:'Email is already registered'});throw e;}
+});
+app.patch('/api/faculty/:id',allow('admin'),async(req,res)=>{
+  const fields=z.object({name:z.string().trim().min(2).max(120).optional(),department:z.string().length(24).nullable().optional(),active:z.boolean().optional()}).safeParse(req.body);
+  if(!fields.success)return res.status(400).json({error:'Invalid faculty details'});
+  const faculty=await User.findOneAndUpdate({_id:req.params.id,role:'teacher'},fields.data,{returnDocument:'after',runValidators:true}).select('name email department active');
+  return faculty?res.json(faculty):res.status(404).json({error:'Faculty member not found'});
+});
+app.delete('/api/faculty/:id',allow('admin'),async(req,res)=>{
+  const faculty=await User.findOneAndUpdate({_id:req.params.id,role:'teacher'},{active:false});
+  if(!faculty)return res.status(404).json({error:'Faculty member not found'});
+  res.status(204).end();
+});app.get('/api/departments',async(_req,res)=>res.json(await Department.find({active:true}).sort({name:1})));
 app.post('/api/departments',allow('admin'),async(req,res)=>{
   const parsed=departmentSchema.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Invalid department details'});
   try{res.status(201).json(await Department.create(parsed.data));}catch(e){if(e.code===11000)return res.status(409).json({error:'Department name or code already exists'});throw e;}
 });
-app.get('/api/courses',async(_req,res)=>res.json(await Course.find().populate('department','name code').populate('teacher','name email').sort({name:1})));
+app.patch('/api/departments/:id',allow('admin'),async(req,res)=>{
+  const fields=z.object({name:z.string().trim().min(2).max(100).optional(),code:z.string().trim().min(2).max(12).optional()}).safeParse(req.body);
+  if(!fields.success)return res.status(400).json({error:'Invalid department details'});
+  const department=await Department.findOneAndUpdate({_id:req.params.id,active:true},fields.data,{returnDocument:'after',runValidators:true});
+  return department?res.json(department):res.status(404).json({error:'Department not found'});
+});
+app.delete('/api/departments/:id',allow('admin'),async(req,res)=>{
+  const department=await Department.findOneAndUpdate({_id:req.params.id,active:true},{active:false},{returnDocument:'after'});
+  if(!department)return res.status(404).json({error:'Department not found'});
+  res.status(204).end();
+});app.get('/api/courses',async(_req,res)=>res.json(await Course.find({active:true}).populate('department','name code').populate('teacher','name email').sort({name:1})));
 app.post('/api/courses',allow('admin'),async(req,res)=>{
   const parsed=courseSchema.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Invalid course details',details:parsed.error.flatten()});
   try{res.status(201).json(await Course.create(parsed.data));}catch(e){if(e.code===11000)return res.status(409).json({error:'Course code already exists'});throw e;}
 });
-app.post('/api/enrollments',allow('admin','teacher'),async(req,res)=>{
+app.patch('/api/courses/:id',allow('admin'),async(req,res)=>{
+  const fields=z.object({name:z.string().trim().min(2).max(120).optional(),department:z.string().length(24).optional(),teacher:z.string().length(24).nullable().optional(),credits:z.coerce.number().int().min(1).max(12).optional(),active:z.boolean().optional()}).safeParse(req.body);
+  if(!fields.success)return res.status(400).json({error:'Invalid course details'});
+  const course=await Course.findOneAndUpdate({_id:req.params.id,active:true},fields.data,{returnDocument:'after',runValidators:true}).populate('department','name code').populate('teacher','name email');
+  return course?res.json(course):res.status(404).json({error:'Course not found'});
+});
+app.delete('/api/courses/:id',allow('admin'),async(req,res)=>{
+  const course=await Course.findOneAndUpdate({_id:req.params.id,active:true},{active:false},{returnDocument:'after'});
+  if(!course)return res.status(404).json({error:'Course not found'});
+  res.status(204).end();
+});app.post('/api/enrollments',allow('admin','teacher'),async(req,res)=>{
   const parsed=enrollmentSchema.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Student and course are required'});
   if(!await User.exists({_id:parsed.data.student,role:'student',active:true}))return res.status(404).json({error:'Active student not found'});
   try{res.status(201).json(await Enrollment.create(parsed.data));}catch(e){if(e.code===11000)return res.status(409).json({error:'Student is already enrolled in this course'});throw e;}
@@ -92,14 +138,24 @@ app.get('/api/enrollments',async(req,res)=>{
 app.patch('/api/enrollments/:id/grade',allow('admin','teacher'),async(req,res)=>{
   const parsed=z.object({grade:z.string().trim().min(1).max(5)}).safeParse(req.body);
   if(!parsed.success)return res.status(400).json({error:'Invalid grade'});
-  const enrollment=await Enrollment.findByIdAndUpdate(req.params.id,{grade:parsed.data.grade,status:'completed'},{new:true,runValidators:true});
+  const enrollment=await Enrollment.findByIdAndUpdate(req.params.id,{grade:parsed.data.grade,status:'completed'},{returnDocument:'after',runValidators:true});
   return enrollment?res.json(enrollment):res.status(404).json({error:'Enrollment not found'});
 });
-app.post('/api/attendance',allow('admin','teacher'),async(req,res)=>{
+app.patch('/api/enrollments/:id/status',allow('admin','teacher'),async(req,res)=>{
+  const parsed=z.object({status:z.enum(['enrolled','completed','withdrawn'])}).safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:'Invalid enrollment status'});
+  const enrollment=await Enrollment.findByIdAndUpdate(req.params.id,parsed.data,{returnDocument:'after',runValidators:true});
+  return enrollment?res.json(enrollment):res.status(404).json({error:'Enrollment not found'});
+});app.post('/api/attendance',allow('admin','teacher'),async(req,res)=>{
   const parsed=attendanceSchema.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Invalid attendance details'});
   try{res.status(201).json(await Attendance.create({...parsed.data,recordedBy:req.user.id}));}catch(e){if(e.code===11000)return res.status(409).json({error:'Attendance was already recorded for this student, course, and date'});throw e;}
 });
-app.get('/api/attendance',async(req,res)=>{
+app.patch('/api/attendance/:id',allow('admin','teacher'),async(req,res)=>{
+  const parsed=z.object({status:z.enum(['present','absent','late']).optional(),date:z.coerce.date().optional()}).refine(v=>Object.keys(v).length>0).safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:'Invalid attendance update'});
+  const attendance=await Attendance.findByIdAndUpdate(req.params.id,parsed.data,{returnDocument:'after',runValidators:true}).populate('student','name email').populate('course','name code');
+  return attendance?res.json(attendance):res.status(404).json({error:'Attendance record not found'});
+});app.get('/api/attendance',async(req,res)=>{
   const filter=req.user.role==='student'?{student:req.user.id}:{};
   res.json(await Attendance.find(filter).populate('student','name email').populate('course','name code').populate('recordedBy','name').sort({date:-1}).limit(500));
 });
@@ -124,11 +180,10 @@ app.use((error,_req,res,_next)=>{
 return app;
 }
 
-const port=Number(process.env.PORT)||4000;
+const port=Number(process.env.PORT)||5000;
 const isMain=process.argv[1] && fileURLToPath(import.meta.url)===process.argv[1];
 if(isMain && process.env.NODE_ENV!=='test'){
  if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32){console.error('JWT_SECRET must be configured with at least 32 characters.');process.exit(1);}
  try{await mongoose.connect(process.env.MONGODB_URI);createApp().listen(port,()=>console.log('Student management API listening on port '+port));}
  catch(error){console.error('Database connection failed. Verify MONGODB_URI and network access.',error.name);process.exit(1);}
 }
-

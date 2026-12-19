@@ -9,13 +9,13 @@ const userSchema = new mongoose.Schema({
   active: { type: Boolean, default: true }
 }, opts);
 userSchema.index({ name: 'text', email: 'text' });
-const departmentSchema = new mongoose.Schema({ name: { type: String, required: true, trim: true, unique: true }, code: { type: String, required: true, trim: true, uppercase: true, unique: true } }, opts);
+const departmentSchema = new mongoose.Schema({ name: { type: String, required: true, trim: true, unique: true }, code: { type: String, required: true, trim: true, uppercase: true, unique: true }, active: { type: Boolean, default: true } }, opts);
 const courseSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   code: { type: String, required: true, trim: true, uppercase: true, unique: true },
   department: { type: mongoose.Schema.Types.ObjectId, ref: 'Department', required: true },
   teacher: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
-  credits: { type: Number, min: 1, max: 12, default: 3 }
+  credits: { type: Number, min: 1, max: 12, default: 3 }, active: { type: Boolean, default: true }
 }, opts);
 const enrollmentSchema = new mongoose.Schema({
   student: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },

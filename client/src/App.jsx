@@ -1,17 +1,243 @@
-﻿import {useEffect,useState} from 'react';
-import {GraduationCap,LayoutDashboard,Users,BookOpen,ClipboardCheck,LogOut,Search,Plus,ArrowUpRight,CalendarDays,Sparkles} from 'lucide-react';
-const API=import.meta.env.VITE_API_URL||'http://localhost:4000/api';
-async function api(path,token,opts={}){const r=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...opts.headers}});const b=r.status===204?null:await r.json();if(!r.ok)throw Error(b?.error||'Request failed');return b}
-function initials(name){return name?.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase()||'ST'}
-export default function App(){
- const [token,setToken]=useState(localStorage.getItem('campus-token')||''),[user,setUser]=useState(null),[view,setView]=useState('Overview'),[data,setData]=useState(null),[students,setStudents]=useState([]),[courses,setCourses]=useState([]),[q,setQ]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[login,setLogin]=useState(true),[show,setShow]=useState(false),[auth,setAuth]=useState({name:'',email:'',password:''}),[newStudent,setNewStudent]=useState({name:'',email:'',password:''});
- async function refresh(){if(!token)return;try{const me=await api('/me',token);setUser(me);const [d,s,c]=await Promise.all([api('/dashboard',token),api('/students?limit=100',token).catch(()=>({items:[]})),api('/courses',token)]);setData(d);setStudents(s.items||[]);setCourses(c||[])}catch(e){setMessage(e.message)}}
- useEffect(()=>{refresh()},[token]);
- function signout(){localStorage.removeItem('campus-token');setToken('');setUser(null)}
- async function authSubmit(e){e.preventDefault();setBusy(true);setMessage('');try{const r=await api(login?'/auth/login':'/auth/register',null,{method:'POST',body:JSON.stringify(login?{email:auth.email,password:auth.password}:{...auth,role:'student'})});if(login){localStorage.setItem('campus-token',r.token);setToken(r.token)}else{setLogin(true);setMessage('Account created. Sign in to continue.')}}catch(e){setMessage(e.message)}finally{setBusy(false)}}
- async function add(e){e.preventDefault();setBusy(true);try{await api('/students',token,{method:'POST',body:JSON.stringify(newStudent)});setShow(false);setNewStudent({name:'',email:'',password:''});setMessage('Student added successfully');await refresh()}catch(e){setMessage(e.message)}finally{setBusy(false)}}
- async function deactivate(id){if(!confirm('Deactivate this student account?'))return;try{await api('/students/'+id,token,{method:'DELETE'});setMessage('Student deactivated');await refresh()}catch(e){setMessage(e.message)}}
- const admin=user?.role==='admin',maySee=['admin','teacher'].includes(user?.role),menus=[['Overview',LayoutDashboard],['Students',Users],['Courses',BookOpen],['Attendance',ClipboardCheck]];
- if(!token)return <div className="auth"><section className="hero"><div className="brand"><b><GraduationCap/></b> CampusFlow</div><div className="hero-copy"><small>CAMPUS OPERATIONS, IN SYNC</small><h1>Make every<br/>student count.</h1><p>A considered workspace for the people, progress, and moments that move your campus forward.</p><div className="hero-tags"><span>◈ Student-first records</span><span>✳ A clearer view of progress</span></div></div><footer>DESIGNED FOR THE EVERYDAY WORK OF EDUCATION</footer></section><section className="auth-side"><div className="auth-top">Part of a campus? <button onClick={()=>setLogin(!login)}>{login?'Create account':'Sign in'}</button></div><form className="auth-form" onSubmit={authSubmit}><small>{login?'WELCOME BACK':'GET STARTED'}</small><h2>{login?'Good to see you.':'Join your campus.'}</h2><p>{login?'Sign in to pick up where you left off.':'Create a student account to view your academic records.'}</p>{!login&&<label>Full name<input required minLength="2" value={auth.name} onChange={e=>setAuth({...auth,name:e.target.value})}/></label>}<label>Email address<input type="email" required value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label><label>Password<input type="password" minLength={login?8:10} required value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label>{message&&<div className="notice">{message}</div>}<button className="primary" disabled={busy}>{busy?'Please wait…':login?'Sign in':'Create student account'} <ArrowUpRight size={17}/></button><div className="secure">Protected access · Your credentials stay private</div></form></section></div>;
- return <div className="layout"><aside><div className="brand"><b><GraduationCap/></b> CampusFlow</div><div className="campus">🟢 &nbsp;NORTHSTAR UNIVERSITY <span>⌄</span></div><small className="nav-title">WORKSPACE</small><nav>{menus.map(([name,Icon])=><button className={view===name?'selected':''} key={name} onClick={()=>setView(name)}><Icon size={18}/>{name}{name==='Students'&&<span className="count">{data?.students??'—'}</span>}</button>)}</nav><div className="sidebar-foot"><div className="tip"><Sparkles/><b>Keep the momentum</b><p>Great learning starts with clear information.</p><button onClick={()=>setView('Students')}>Explore students ↗</button></div><div className="account"><div className="avatar">{initials(user?.name)}</div><div><b>{user?.name}</b><small>{user?.role}</small></div><button className="exit" onClick={signout} title="Sign out"><LogOut size={17}/></button></div></div></aside><main><header><div>Workspace <span>/</span> {view}</div><div className="date"><CalendarDays size={15}/> {new Date().toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</div></header><div className="page"><div className="heading"><div><small>CAMPUS OVERVIEW</small><h1>{view==='Overview'?'Good morning, '+(user?.name?.split(' ')[0]||'there')+' ✳':view}</h1><p>{view==='Overview'?'Here is what is happening across your academic community today.':'A clear view of '+view.toLowerCase()+' and their academic journey.'}</p></div>{admin&&view==='Students'&&<button className="primary add-button" onClick={()=>setShow(true)}><Plus size={16}/> Add student</button>}</div>{message&&<div className="notice" onClick={()=>setMessage('')}>{message} <button>Dismiss ×</button></div>}{view==='Overview'?<><section className="metrics">{(user?.role==='student'?[['My courses',data?.enrollments?.length||0,'Currently enrolled'],['Attendance records',data?.attendance?.length||0,'Recorded sessions'],['Current average','—','Grades overview']]:[['Active students',data?.students??'—','Across all departments'],['Teaching faculty',data?.teachers??'—','Helping students grow'],['Courses',data?.courses??'—','Available this term'],['Active enrollments',data?.enrollments??'—','In progress']]).map(([label,value,caption],i)=><article className="metric" key={label}><div>{label}<span className={'metric-icon i'+i}>{i===0?<Users/>:i===1?<GraduationCap/>:<BookOpen/>}</span></div><strong>{value}</strong><small>● &nbsp;{caption}</small></article>)}</section><section className="columns"><article className="panel"><div className="panel-head"><div><b>{user?.role==='student'?'My learning':'Student directory'}</b><small>{user?.role==='student'?'Your current course enrollments':'A quick look at your campus community'}</small></div><button className="text" onClick={()=>setView(user?.role==='student'?'Courses':'Students')}>View all ↗</button></div>{user?.role==='student'?<div className="list">{(data?.enrollments||[]).slice(0,5).map(x=><div className="row" key={x._id}><span className="mark">{x.course?.code?.slice(0,2)||'C'}</span><div><b>{x.course?.name||'Course'}</b><small>{x.course?.code} · {x.status}</small></div><i>{x.grade||'In progress'}</i></div>)}{!data?.enrollments?.length&&<p className="empty">Your enrolled courses will appear here.</p>}</div>:<div className="list">{students.slice(0,5).map(s=><div className="row" key={s._id}><span className="avatar">{initials(s.name)}</span><div><b>{s.name}</b><small>{s.email}</small></div><span className="active">● Active</span></div>)}{!students.length&&<p className="empty">No student accounts to display yet.</p>}</div>}</article><article className="panel glance"><div className="panel-head"><div><b>Today at a glance</b><small>A small snapshot of campus life</small></div><span>✳</span></div><div className="highlight"><small>ATTENDANCE LOGGED TODAY</small><strong>{data?.attendanceToday??data?.attendance?.length??0}</strong><span>Let’s keep every learner on track.</span></div><hr/><small className="quick">QUICK ACCESS</small><button onClick={()=>setView('Courses')}>▧ &nbsp; Browse courses <span>↗</span></button><button onClick={()=>setView('Attendance')}>☷ &nbsp; Review attendance <span>↗</span></button></article></section><div className="banner"><Sparkles/><div><b>Every student has a story worth following.</b><small>Keep their records clear, progress visible, and next steps within reach.</small></div></div></>:<section className="panel table"><div className="panel-head"><div><b>{view}</b><small>{view==='Students'?'Find and manage student accounts':'Academic records and resources'}</small></div>{view==='Students'&&maySee&&<label className="search"><Search size={15}/><input placeholder="Search students..." value={q} onChange={e=>setQ(e.target.value)}/></label>}</div>{view==='Students'&&!maySee?<p className="empty">Student directory access is limited to teachers and administrators.</p>:view==='Students'?<div className="table-scroll"><table><thead><tr><th>STUDENT</th><th>DEPARTMENT</th><th>STATUS</th>{admin&&<th></th>}</tr></thead><tbody>{students.filter(s=>(s.name+' '+s.email).toLowerCase().includes(q.toLowerCase())).map(s=><tr key={s._id}><td><div className="person"><span className="avatar">{initials(s.name)}</span><div><b>{s.name}</b><small>{s.email}</small></div></div></td><td>{s.department?.name||'—'}</td><td><span className="active">● Active</span></td>{admin&&<td><button className="deactivate" onClick={()=>deactivate(s._id)}>Deactivate</button></td>}</tr>)}</tbody></table>{!students.length&&<p className="empty">No students yet. Create an account to begin.</p>}</div>:view==='Courses'?<div className="list">{courses.map(c=><div className="row" key={c._id}><span className="mark">{c.code.slice(0,2)}</span><div><b>{c.name}</b><small>{c.code} · {c.department?.name||'Department'} · {c.credits} credits</small></div><i>Course</i></div>)}{!courses.length&&<p className="empty">No courses have been added yet.</p>}</div>:<div className="list">{user?.role==='student'?(data?.attendance||[]).map(a=><div className="row" key={a._id}><span className="mark"><ClipboardCheck/></span><div><b>{a.course?.name||'Attendance'}</b><small>{new Date(a.date).toLocaleDateString()}</small></div><i>{a.status}</i></div>):<p className="empty">Attendance records are available to authorized teachers and administrators through the API.</p>}</div>}</section>}</div><footer>CAMPUSFLOW · A CLEARER WAY TO CARE FOR YOUR CAMPUS <span>ACADEMIC YEAR 2025—26</span></footer></main>{show&&<div className="shade" onClick={e=>e.target===e.currentTarget&&setShow(false)}><form className="modal" onSubmit={add}><button type="button" className="close" onClick={()=>setShow(false)}>×</button><small>STUDENT RECORD</small><h2>Add a student</h2><p>Create an account for a new member of your campus.</p><label>Full name<input required minLength="2" value={newStudent.name} onChange={e=>setNewStudent({...newStudent,name:e.target.value})}/></label><label>Email<input type="email" required value={newStudent.email} onChange={e=>setNewStudent({...newStudent,email:e.target.value})}/></label><label>Temporary password<input type="password" minLength="10" required value={newStudent.password} onChange={e=>setNewStudent({...newStudent,password:e.target.value})}/></label><button className="primary" disabled={busy}>{busy?'Saving…':'Create account'} <ArrowUpRight size={17}/></button></form></div>}</div>
+﻿import { useEffect, useState } from 'react';
+import {
+  GraduationCap, LayoutDashboard, Users, BookOpen, ClipboardCheck,
+  LogOut, Search, Plus, ArrowUpRight, CalendarDays, Sparkles, BriefcaseBusiness,
+  Building2, ListChecks
+} from 'lucide-react';
+
+const API = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+async function api(path, token, options = {}) {
+  const response = await fetch(API + path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...options.headers
+    }
+  });
+  const body = response.status === 204 ? null : await response.json();
+  if (!response.ok) throw new Error(body?.error || 'Request failed');
+  return body;
+}
+function initials(name) {
+  return name?.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase() || 'ST';
+}
+const navigation = [
+  ['Overview', LayoutDashboard], ['Students', Users], ['Faculty', BriefcaseBusiness],
+  ['Departments', Building2], ['Courses', BookOpen], ['Enrollments', ListChecks],
+  ['Attendance', ClipboardCheck]
+];
+
+export default function App() {
+  const [token, setToken] = useState(localStorage.getItem('campus-token') || '');
+  const [user, setUser] = useState(null);
+  const [view, setView] = useState('Overview');
+  const [dashboard, setDashboard] = useState(null);
+  const [records, setRecords] = useState({ Students: [], Faculty: [], Departments: [], Courses: [], Enrollments: [], Attendance: [] });
+  const [search, setSearch] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [authMode, setAuthMode] = useState('login');
+  const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
+  const [modal, setModal] = useState(false);
+  const [form, setForm] = useState({});
+  const [grades, setGrades] = useState({});
+  const admin = user?.role === 'admin';
+  const staff = ['admin', 'teacher'].includes(user?.role);
+  const tabs = navigation.filter(([label]) => {
+    if (label === 'Faculty' || label === 'Departments') return admin;
+    if (label === 'Students') return staff;
+    if (label === 'Enrollments' || label === 'Attendance') return staff || user?.role === 'student';
+    return true;
+  });
+
+  async function refresh() {
+    if (!token) return;
+    try {
+      const me = await api('/me', token);
+      setUser(me);
+      const [summary, students, faculty, departments, courses, enrollments, attendance] = await Promise.all([
+        api('/dashboard', token),
+        api('/students?limit=100', token).catch(() => ({ items: [] })),
+        api('/faculty', token).catch(() => []),
+        api('/departments', token),
+        api('/courses', token),
+        api('/enrollments', token),
+        api('/attendance', token)
+      ]);
+      setDashboard(summary);
+      setRecords({ Students: students.items || [], Faculty: faculty || [], Departments: departments || [], Courses: courses || [], Enrollments: enrollments || [], Attendance: attendance || [] });
+    } catch (error) {
+      setNotice(error.message);
+    }
+  }
+  useEffect(() => { refresh(); }, [token]);
+  function signOut() {
+    localStorage.removeItem('campus-token');
+    setToken('');
+    setUser(null);
+  }
+  async function submitAuth(event) {
+    event.preventDefault();
+    setBusy(true);
+    setNotice('');
+    try {
+      if (authMode === 'login') {
+        const result = await api('/auth/login', null, { method: 'POST', body: JSON.stringify({ email: authForm.email, password: authForm.password }) });
+        localStorage.setItem('campus-token', result.token);
+        setToken(result.token);
+      } else {
+        await api('/auth/register', null, { method: 'POST', body: JSON.stringify({ ...authForm, role: 'student' }) });
+        setAuthMode('login');
+        setNotice('Account created. Sign in to continue.');
+      }
+    } catch (error) {
+      setNotice(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function openCreate() {
+    setForm({});
+    setModal(true);
+    setNotice('');
+  }
+  async function submitRecord(event) {
+    event.preventDefault();
+    setBusy(true);
+    const endpoint = { Students: '/students', Faculty: '/faculty', Departments: '/departments', Courses: '/courses', Enrollments: '/enrollments', Attendance: '/attendance' }[view];
+    const payload = ['Students', 'Faculty'].includes(view) ? { ...form } : { ...form };
+    if (view === 'Courses') payload.credits = Number(payload.credits || 3);
+    if (view === 'Attendance') payload.date = new Date(payload.date || new Date()).toISOString();
+    try {
+      await api(endpoint, token, { method: 'POST', body: JSON.stringify(payload) });
+      setModal(false);
+      setNotice(view.slice(0, -1) + ' saved successfully.');
+      await refresh();
+    } catch (error) {
+      setNotice(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function editRecord(viewName, record) {
+    const name = window.prompt('Update name', record.name);
+    if (!name || name.trim() === record.name) return;
+    try {
+      await api('/' + viewName.toLowerCase() + '/' + (record._id || record.id), token, { method: 'PATCH', body: JSON.stringify({ name: name.trim() }) });
+      setNotice('Record updated.');
+      await refresh();
+    } catch (error) {
+      setNotice(error.message);
+    }
+  }  async function deactivate(viewName, record) {
+    if (!window.confirm('Deactivate this ' + viewName.toLowerCase().slice(0, -1) + '?')) return;
+    try {
+      await api('/' + viewName.toLowerCase() + '/' + (record._id || record.id), token, { method: 'DELETE' });
+      setNotice('Record deactivated.');
+      await refresh();
+    } catch (error) {
+      setNotice(error.message);
+    }
+  }
+  async function saveGrade(enrollment) {
+    const grade = grades[enrollment._id] ?? enrollment.grade ?? '';
+    if (!grade) return setNotice('Enter a grade before saving.');
+    try {
+      await api('/enrollments/' + enrollment._id + '/grade', token, { method: 'PATCH', body: JSON.stringify({ grade }) });
+      setNotice('Grade saved.');
+      await refresh();
+    } catch (error) {
+      setNotice(error.message);
+    }
+  }
+  async function changeStatus(path, id, status) {
+    try {
+      await api(path + '/' + id + (path === '/enrollments' ? '/status' : ''), token, { method: 'PATCH', body: JSON.stringify({ status }) });
+      await refresh();
+      setNotice('Record updated.');
+    } catch (error) {
+      setNotice(error.message);
+    }
+  }
+  function filtered(list) {
+    return list.filter(item => (item.name || item.student?.name || item.course?.name || item.student?.email || item.email || '').toLowerCase().includes(search.toLowerCase()));
+  }
+  const createLabel = { Students: 'student', Faculty: 'faculty member', Departments: 'department', Courses: 'course', Enrollments: 'enrollment', Attendance: 'attendance record' }[view];
+
+  if (!token) {
+    return <div className="auth">
+      <section className="hero">
+        <div className="brand"><b><GraduationCap /></b> CampusFlow</div>
+        <div className="hero-copy"><small>CAMPUS OPERATIONS, IN SYNC</small><h1>Make every<br />student count.</h1><p>A considered workspace for the people, progress, and moments that move your campus forward.</p><div className="hero-tags"><span>◈ Student-first records</span><span>✳ A clearer view of progress</span></div></div>
+        <footer>DESIGNED FOR THE EVERYDAY WORK OF EDUCATION</footer>
+      </section>
+      <section className="auth-side">
+        <div className="auth-top">{authMode === 'login' ? 'Part of a campus?' : 'Already registered?'} <button onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}>{authMode === 'login' ? 'Create account' : 'Sign in'}</button></div>
+        <form className="auth-form" onSubmit={submitAuth}>
+          <small>{authMode === 'login' ? 'WELCOME BACK' : 'GET STARTED'}</small><h2>{authMode === 'login' ? 'Good to see you.' : 'Join your campus.'}</h2>
+          <p>{authMode === 'login' ? 'Sign in to pick up where you left off.' : 'Create a student account to view your academic records.'}</p>
+          {authMode === 'register' && <label>Full name<input required minLength="2" value={authForm.name} onChange={event => setAuthForm({ ...authForm, name: event.target.value })} /></label>}
+          <label>Email address<input type="email" required value={authForm.email} onChange={event => setAuthForm({ ...authForm, email: event.target.value })} /></label>
+          <label>Password<input type="password" minLength={authMode === 'login' ? 8 : 10} required value={authForm.password} onChange={event => setAuthForm({ ...authForm, password: event.target.value })} /></label>
+          {notice && <div className="notice">{notice}</div>}
+          <button className="primary" disabled={busy}>{busy ? 'Please wait…' : authMode === 'login' ? 'Sign in' : 'Create student account'} <ArrowUpRight size={17} /></button>
+          <div className="secure">Protected access · Your credentials stay private</div>
+        </form>
+      </section>
+    </div>;
+  }
+
+  const metricItems = user?.role === 'student'
+    ? [['My courses', dashboard?.enrollments?.length || 0, 'Currently enrolled'], ['Attendance records', dashboard?.attendance?.length || 0, 'Recorded sessions'], ['Current average', '—', 'Grades overview']]
+    : [['Active students', dashboard?.students ?? '—', 'Across all departments'], ['Teaching faculty', dashboard?.teachers ?? '—', 'Helping students grow'], ['Courses', dashboard?.courses ?? '—', 'Available this term'], ['Active enrollments', dashboard?.enrollments ?? '—', 'In progress']];
+
+  function renderTable() {
+    const list = filtered(records[view] || []);
+    if (view === 'Enrollments') return <div className="list">{list.map(item => <div className="row" key={item._id}><span className="mark">{initials(item.student?.name)}</span><div><b>{item.student?.name || 'Student'} · {item.course?.name || 'Course'}</b><small>{item.course?.code} · {item.status}{item.grade ? ' · Grade ' + item.grade : ''}</small></div>{staff && <input aria-label="Grade" className="grade-input" maxLength="5" placeholder={item.grade || 'Grade'} value={grades[item._id] ?? ''} onChange={event => setGrades({ ...grades, [item._id]: event.target.value })} />}{staff && <button className="text" onClick={() => saveGrade(item)}>Save grade</button>}{staff && <select aria-label="Enrollment status" value={item.status} onChange={event => changeStatus('/enrollments', item._id, event.target.value)}><option value="enrolled">Enrolled</option><option value="completed">Completed</option><option value="withdrawn">Withdrawn</option></select>}</div>)}{!list.length && <p className="empty">No enrollments found.</p>}</div>;
+    if (view === 'Attendance') return <div className="list">{list.map(item => <div className="row" key={item._id}><span className="mark"><ClipboardCheck size={16} /></span><div><b>{item.student?.name || 'Student'} · {item.course?.name || 'Course'}</b><small>{new Date(item.date).toLocaleDateString()}</small></div>{staff && <select aria-label="Attendance status" value={item.status} onChange={event => changeStatus('/attendance', item._id, event.target.value)}><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option></select>}</div>)}{!list.length && <p className="empty">{user?.role === 'student' ? 'Your attendance records will appear here.' : 'No attendance records found.'}</p>}</div>;
+    return <div className="table-scroll"><table><thead><tr><th>NAME / COURSE</th><th>DETAILS</th><th>STATUS</th>{admin && <th>ACTION</th>}</tr></thead><tbody>
+      {list.map(item => {
+        const name = item.name || item.course?.name || item.student?.name || 'Record';
+        const detail = item.email || item.code || item.course?.code || item.student?.email || item.department?.name || '';
+        const id = item._id || item.id;
+        const active = item.active !== false;
+        return <tr key={id}><td><div className="person"><span className="avatar">{initials(name)}</span><div><b>{name}</b><small>{detail}</small></div></div></td><td>{item.credits ? item.credits + ' credits' : item.department?.name || item.role || ''}</td><td><span className="active">● {active ? 'Active' : 'Inactive'}</span></td>{admin && <td><button className="text" onClick={() => editRecord(view, item)}>Edit</button><button className="deactivate" onClick={() => deactivate(view, item)}>Deactivate</button></td>}</tr>;
+      })}
+    </tbody></table>{!list.length && <p className="empty">No records found. Add one to get started.</p>}</div>;
+  }
+
+  return <div className="layout">
+    <aside>
+      <div className="brand"><b><GraduationCap /></b> CampusFlow</div><div className="campus">🟢 &nbsp;NORTHSTAR UNIVERSITY <span>⌄</span></div><small className="nav-title">WORKSPACE</small>
+      <nav>{tabs.map(([label, Icon]) => <button className={view === label ? 'selected' : ''} key={label} onClick={() => { setView(label); setSearch(''); setNotice(''); }}><Icon size={18} />{label}{label === 'Students' && <span className="count">{dashboard?.students ?? '—'}</span>}</button>)}</nav>
+      <div className="sidebar-foot"><div className="tip"><Sparkles /><b>Keep the momentum</b><p>Great learning starts with clear information.</p><button onClick={() => setView('Students')}>Explore students ↗</button></div><div className="account"><div className="avatar">{initials(user?.name)}</div><div><b>{user?.name}</b><small>{user?.role}</small></div><button className="exit" onClick={signOut} title="Sign out"><LogOut size={17} /></button></div></div>
+    </aside>
+    <main>
+      <header><div>Workspace <span>/</span> {view}</div><div className="date"><CalendarDays size={15} /> {new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</div></header>
+      <div className="page">
+        <div className="heading"><div><small>{view === 'Overview' ? 'CAMPUS OVERVIEW' : 'CAMPUS RECORDS'}</small><h1>{view === 'Overview' ? 'Good morning, ' + (user?.name?.split(' ')[0] || 'there') + ' ✳' : view}</h1><p>{view === 'Overview' ? 'Here is what is happening across your academic community today.' : 'Find, review, and update ' + view.toLowerCase() + ' records.'}</p></div>
+          {view !== 'Overview' && (view !== 'Students' || staff) && ((view === 'Students' || view === 'Faculty' || view === 'Departments' || view === 'Courses') ? admin : (view === 'Enrollments' || view === 'Attendance') ? staff : false) && <button className="primary add-button" onClick={openCreate}><Plus size={16} /> Add {createLabel}</button>}
+        </div>
+        {notice && <div className="notice">{notice}<button onClick={() => setNotice('')}>Dismiss ×</button></div>}
+        {view === 'Overview' ? <>
+          <section className="metrics">{metricItems.map(([label, value, caption], index) => <article className="metric" key={label}><div>{label}<span className={'metric-icon i' + index}>{index === 0 ? <Users /> : index === 1 ? <GraduationCap /> : <BookOpen />}</span></div><strong>{value}</strong><small>● &nbsp;{caption}</small></article>)}</section>
+          <section className="columns"><article className="panel"><div className="panel-head"><div><b>{user?.role === 'student' ? 'My learning' : 'Student directory'}</b><small>{user?.role === 'student' ? 'Your current course enrollments' : 'A quick look at your campus community'}</small></div><button className="text" onClick={() => setView(user?.role === 'student' ? 'Enrollments' : 'Students')}>View all ↗</button></div>
+            {user?.role === 'student' ? <div className="list">{(dashboard?.enrollments || []).slice(0, 5).map(item => <div className="row" key={item._id}><span className="mark">{item.course?.code?.slice(0, 2) || 'C'}</span><div><b>{item.course?.name || 'Course'}</b><small>{item.course?.code} · {item.status}{item.grade ? ' · Grade ' + item.grade : ''}</small></div><i>{item.grade || 'In progress'}</i></div>)}{!dashboard?.enrollments?.length && <p className="empty">Your enrolled courses will appear here.</p>}</div>
+            : <div className="list">{records.Students.slice(0, 5).map(item => <div className="row" key={item._id}><span className="avatar">{initials(item.name)}</span><div><b>{item.name}</b><small>{item.email}</small></div><span className="active">● Active</span></div>)}{!records.Students.length && <p className="empty">No student accounts to display yet.</p>}</div>}
+          </article><article className="panel glance"><div className="panel-head"><div><b>Today at a glance</b><small>A small snapshot of campus life</small></div><span>✳</span></div><div className="highlight"><small>ATTENDANCE LOGGED TODAY</small><strong>{dashboard?.attendanceToday ?? dashboard?.attendance?.length ?? 0}</strong><span>Let’s keep every learner on track.</span></div><hr /><small className="quick">QUICK ACCESS</small><button onClick={() => setView('Courses')}>▧ &nbsp; Browse courses <span>↗</span></button><button onClick={() => setView('Attendance')}>☷ &nbsp; Review attendance <span>↗</span></button></article></section>
+          <div className="banner"><Sparkles /><div><b>Every student has a story worth following.</b><small>Keep their records clear, progress visible, and next steps within reach.</small></div></div>
+        </> : <section className="panel table"><div className="panel-head"><div><b>{view}</b><small>{records[view]?.length || 0} records</small></div><label className="search"><Search size={15} /><input placeholder="Search records..." value={search} onChange={event => setSearch(event.target.value)} /></label></div>{renderTable()}</section>}
+      </div>
+      <footer>CAMPUSFLOW · A CLEARER WAY TO CARE FOR YOUR CAMPUS <span>ACADEMIC YEAR 2025—26</span></footer>
+    </main>
+    {modal && <div className="shade" onClick={event => event.target === event.currentTarget && setModal(false)}><form className="modal" onSubmit={submitRecord}><button type="button" className="close" onClick={() => setModal(false)}>×</button><small>CAMPUS RECORD</small><h2>Add {createLabel}</h2><p>Enter the details for this {createLabel}.</p>
+      {['Students', 'Faculty'].includes(view) && <><label>Full name<input required minLength="2" value={form.name || ''} onChange={event => setForm({ ...form, name: event.target.value })} /></label><label>Email<input type="email" required value={form.email || ''} onChange={event => setForm({ ...form, email: event.target.value })} /></label><label>Temporary password<input type="password" minLength="10" required value={form.password || ''} onChange={event => setForm({ ...form, password: event.target.value })} /></label></>}
+      {view === 'Departments' && <><label>Department name<input required minLength="2" value={form.name || ''} onChange={event => setForm({ ...form, name: event.target.value })} /></label><label>Department code<input required minLength="2" maxLength="12" value={form.code || ''} onChange={event => setForm({ ...form, code: event.target.value.toUpperCase() })} /></label></>}
+      {view === 'Courses' && <><label>Course name<input required minLength="2" value={form.name || ''} onChange={event => setForm({ ...form, name: event.target.value })} /></label><label>Course code<input required minLength="2" value={form.code || ''} onChange={event => setForm({ ...form, code: event.target.value.toUpperCase() })} /></label><label>Department<select required value={form.department || ''} onChange={event => setForm({ ...form, department: event.target.value })}><option value="">Select department</option>{records.Departments.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label><label>Credits<input type="number" min="1" max="12" value={form.credits || 3} onChange={event => setForm({ ...form, credits: event.target.value })} /></label></>}
+      {view === 'Enrollments' && <><label>Student<select required value={form.student || ''} onChange={event => setForm({ ...form, student: event.target.value })}><option value="">Select student</option>{records.Students.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label><label>Course<select required value={form.course || ''} onChange={event => setForm({ ...form, course: event.target.value })}><option value="">Select course</option>{records.Courses.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label></>}
+      {view === 'Attendance' && <><label>Student<select required value={form.student || ''} onChange={event => setForm({ ...form, student: event.target.value })}><option value="">Select student</option>{records.Students.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label><label>Course<select required value={form.course || ''} onChange={event => setForm({ ...form, course: event.target.value })}><option value="">Select course</option>{records.Courses.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label><label>Date<input type="date" required value={form.date || new Date().toISOString().slice(0, 10)} onChange={event => setForm({ ...form, date: event.target.value })} /></label><label>Status<select value={form.status || 'present'} onChange={event => setForm({ ...form, status: event.target.value })}><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option></select></label></>}
+      <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save record'} <ArrowUpRight size={17} /></button>
+    </form></div>}
+  </div>;
 }
