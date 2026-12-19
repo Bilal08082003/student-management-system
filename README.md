@@ -19,6 +19,9 @@ CampusFlow is a role-based student administration application with a React/Vite 
 4. In client/, run npm ci and npm run dev. The default client API URL is http://localhost:5000/api.
 5. Open the local Vite URL shown in the terminal.
 
+## Synthetic demo data
+
+Run npm run seed from server/ to add sample records and demo sign-in accounts to student_management. The seed is repeatable and does not drop collections or overwrite existing records. See DEMO_DATA.md for demo emails; the shared generated password is stored only as DEMO_ACCOUNT_PASSWORD in the ignored server/.env.
 ## Verification
 
 Atlas currently reports Cluster0 Free/M0, MongoDB 8.0.40, GCP Mumbai. The application connected to student_management and its integration tests exercised persistence and role boundaries. Run npm test for the API and configured database checks, and npm run build in client/ for the production bundle.
